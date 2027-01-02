@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.8)
+cmake_minimum_required(VERSION 4.0)
 project(fastliopp)
 
 # set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -20,6 +20,7 @@ find_package(sensor_msgs)
 find_package(livox_ros_driver2 REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common visualization)
 find_package(pcl_ros REQUIRED)
+find_package(pcl_conversions REQUIRED)
 find_package(Eigen3 REQUIRED)
 # uncomment the following section in order to fill in
 # further dependencies manually.
@@ -30,12 +31,19 @@ include_directories(./inc/)
 add_executable(${PROJECT_NAME} ./src/odometry.cpp)
 
 target_link_libraries(${PROJECT_NAME} pcl_common pcl_visualization Eigen3::Eigen)
-ament_target_dependencies(${PROJECT_NAME}
-  rclcpp
-  std_msgs
-  sensor_msgs
-  pcl_ros
-  livox_ros_driver2)
+target_link_libraries(${PROJECT_NAME}
+  ${rclcpp_TARGETS}
+  ${std_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${pcl_ros_TARGETS}
+  ${livox_ros_driver2_TARGETS})
+message(livox targets = ${livox_ros_driver2_TARGETS})
+# ament_target_dependencies(${PROJECT_NAME}
+  # rclcpp
+  # std_msgs
+  # sensor_msgs
+  # pcl_ros
+  # livox_ros_driver2)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

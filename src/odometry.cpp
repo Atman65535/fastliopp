@@ -49,10 +49,9 @@ void point_cloud_transform(pcl::PointCloud<pcl::PointXYZINormal>::Ptr cloud, M3D
 
 // a is ego, b is world.
 M3D rotation_from_a2b(V3D a, V3D b) {
-    V3D normal = hat(a) * b;
-    normal /= normal.norm();
+    V3D normal = (hat(a) * b).normalized();
     double theta = a.transpose() * b;
-    theta /= a.norm() * b.norm();
+    theta = std::acos(theta / ( a.norm() * b.norm()));
     return SO3::Exp(normal * theta);
 }
 
@@ -76,6 +75,7 @@ class DynamicKF {
             omega = V3D(ptr->angular_velocity.x, ptr->angular_velocity.y, ptr->angular_velocity.z);
             accel_ms2 = V3D(ptr->linear_acceleration.x, ptr->linear_acceleration.y, ptr->linear_acceleration.z);
         }
+        ImuVec() = default;
     };
 
     DynamicKF() {
@@ -85,15 +85,29 @@ class DynamicKF {
         status_ready = false;
     }
     void set_imu_noise(double bw, double ba, double nbw, double nba) {
-        
+        this->cov_nw = M3D::Identity() * bw;
+        this->cov_na = M3D::Identity() * ba;
+        this->cov_nbw = M3D::Identity() * nbw;
+        this->cov_nba = M3D::Identity() * nba;
     }
 
     void set_lidar_noise(double np) {
-        
+        this->cov_np = M3D::Identity() * np;
     }
 
     void set_extrinsic(std::vector<double>& p_lidar_imu, std::vector<double>& r_lidar_imu) {
-        
+        if (p_lidar_imu.size() != 9) {
+            throw std::runtime_error("Wrong size of extrinsic rotation LI");
+        }
+        if (r_lidar_imu.size() != 3) {
+            throw std::runtime_error("Wrong size of translation extrinsic LI");
+        }
+        for (auto & param : r_lidar_imu) {
+            status.rli << param;
+        }
+        for (auto & param : p_lidar_imu) {
+            status.pli << param;
+        }
     }
 
     void imu_forward(const Imu::SharedPtr imu_msg) {
@@ -155,10 +169,10 @@ private:
     void init_pose_estimation() {
         // mean
         V3D mean_accel (0, 0, 0);
-        V3D mean_gyro(0, 0, 0);
-        V3D mean_cov_accel(0, 0, 0);
-        V3D cov_bw (0, 0, 0);
-        V3D cov_ba (0, 0, 0);
+        V3D mean_gyro (0, 0, 0);
+        // V3D mean_cov_accel(0, 0, 0);
+        M3D init_cov_nw = M3D::Identity();
+        M3D init_cov_na = M3D::Identity();
         for (int i = 0; i < imu_init_msg_count; i ++) {
             mean_accel += V3D(imu_queue[i]->linear_acceleration.x,
                             imu_queue[i]->linear_acceleration.y,
@@ -173,23 +187,22 @@ private:
         status.bw = mean_gyro;
         status.g = V3D(0, 0, -9.8);
         status.ba = mean_accel / mean_accel.norm() * ( mean_accel.norm() - 1) * 9.8;
-        mean_accel = mean_accel / mean_accel.norm() * 9.8;  // estimated as g.
+        V3D g_esti = -mean_accel / mean_accel.norm() * 9.8;  // estimated as g.
 
         for (int i = 0; i < imu_init_msg_count; i ++) {
-            auto diff_accel = V3D(imu_queue[i]->linear_acceleration.x,
+            V3D diff_accel = V3D(imu_queue[i]->linear_acceleration.x,
                             imu_queue[i]->linear_acceleration.y,
                             imu_queue[i]->linear_acceleration.z) - mean_accel;
-            cov_ba += diff_accel .transpose() * diff_accel;
-            auto diff_gyro = (V3D(imu_queue[i]->angular_velocity.x,
+            init_cov_na += diff_accel * diff_accel.transpose();
+            V3D diff_gyro = (V3D(imu_queue[i]->angular_velocity.x,
                             imu_queue[i]->angular_velocity.y,
                             imu_queue[i]->angular_velocity.z) - mean_gyro);
-            cov_bw += diff_gyro.transpose() * diff_gyro;
+            init_cov_nw += diff_gyro * diff_gyro.transpose();
         }
-        cov_ba /= imu_init_msg_count;
-        cov_bw /= imu_init_msg_count;
+        init_cov_na /= imu_init_msg_count;
+        init_cov_nw /= imu_init_msg_count;
 
-        status.rot = rotation_from_a2b(- mean_accel, status.g);
-
+        status.rot = rotation_from_a2b(g_esti, status.g);
         
         
     }
@@ -200,7 +213,29 @@ private:
             if ( header_time_ns(imu_queue.front()->header ) < timebase) {
                 imu_queue.pop_front();
             }
+            else {
+                imu_queue_mtx.unlock();
+                break;
+            }
             imu_queue_mtx.unlock();
+        }
+
+        ImuVec cur_imu;
+        auto imu_cur_it = imu_queue.end();
+        int64_t lidar_max_time = timebase + (int64_t)((*cloud).end()->curvature* 1e9);
+        while (true) {
+            imu_queue_mtx.lock();
+            if (header_time_ns((*imu_cur_it)->header) >= lidar_max_time) {
+                imu_queue_mtx.unlock();
+                imu_cur_it -= 1;
+            }
+            else {
+                imu_queue_mtx.unlock();
+                break;
+            }
+        }
+        for (auto pnt = (*cloud).end(); pnt >= (*cloud).begin(); pnt--) {
+            
         }
     }
 
