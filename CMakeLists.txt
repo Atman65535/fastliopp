@@ -16,17 +16,26 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
+find_package(sensor_msgs)
 find_package(livox_ros_driver2 REQUIRED)
 find_package(PCL REQUIRED COMPONENTS common visualization)
+find_package(pcl_ros REQUIRED)
 find_package(Eigen3 REQUIRED)
 # uncomment the following section in order to fill in
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
 
+include_directories(./inc/)
+
 add_executable(${PROJECT_NAME} ./src/odometry.cpp)
 
 target_link_libraries(${PROJECT_NAME} pcl_common pcl_visualization Eigen3::Eigen)
-ament_target_dependencies(${PROJECT_NAME} rclcpp std_msgs livox_ros_driver2)
+ament_target_dependencies(${PROJECT_NAME}
+  rclcpp
+  std_msgs
+  sensor_msgs
+  pcl_ros
+  livox_ros_driver2)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

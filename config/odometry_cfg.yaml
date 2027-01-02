@@ -1,3 +1,13 @@
 /**:
     ros__parameters:
         name: "tianle"
+        imu:
+            cov_bw: 0.1
+            cov_ba: 0.1
+            cov_nbw: 0.1
+            cov_nba: 0.1
+
+        lidar: 
+            noise_cov: 0.001  # 3cm ^2
+            extrinsics_r: [1., 0., 0., 0., 1., 0., 0., 0., 1.]
+            extrinsics_p: [-0.0110, -0.02329, 0.04412]

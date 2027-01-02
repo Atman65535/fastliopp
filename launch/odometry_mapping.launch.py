@@ -6,7 +6,7 @@ from launch_ros.actions import Node
 from launch.actions import IncludeLaunchDescription
 
 def generate_launch_description():
-    pkg_path = FindPackageShare("fastliopp")
+    pkg_path = FindPackageShare("fastliopp").find("fastliopp")
     config_path = os.path.join(pkg_path, "config/odometry_cfg.yaml")
     odometry_node = Node(
         package="fastliopp",
@@ -19,4 +19,4 @@ def generate_launch_description():
     desc = LaunchDescription()
     desc.add_action(odometry_node)
 
-    return 
+    return desc
